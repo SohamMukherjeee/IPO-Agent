@@ -6,6 +6,10 @@ __pycache__/
 # C extensions
 *.so
 
+# Editor / backup files
+*~
+*.un~
+
 # Distribution / packaging
 .Python
 build/
