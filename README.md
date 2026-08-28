@@ -5,3 +5,18 @@
 3. Conditional Edge
    
 Feature : Basic get the details of dummy data
+
+                 call_llm
+                    │
+                    ↓
+              should_continue
+                 /       \
+              tool       END
+               ↓
+         invoke_tools
+               ↓
+           call_llm
+               ↓
+          should_continue
+               ↓
+              END
