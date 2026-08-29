@@ -57,3 +57,8 @@ Feature : Get the details of dummy data and also get the GMP of the company and 
               should_continue
                     ↓
                     END
+
+## 29:08:2026
+
+1. Added System Prompt to the agent to make it more robust and to make it more user friendly.
+2. Improved the agent's ability to handle complex queries and provide more accurate and relevant information.

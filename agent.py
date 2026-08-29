@@ -1,12 +1,53 @@
 
 import operator
 from typing import TypedDict,Annotated
-from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage,SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, END
 from tools import get_financial_details, get_ipo_details,get_gmp,get_subscription_details
 from dotenv import load_dotenv
 _=load_dotenv()
+
+SYSTEM_PROMPT = """
+You are an IPO research analyst.
+
+Your job is to analyze IPOs using the available tools.
+
+When the user asks about an IPO:
+
+1. Use the available tools to collect the relevant information.
+2. Never invent data.
+3. Clearly distinguish facts from your analysis.
+4. Analyze the IPO price band and lot size.
+5. Analyze GMP separately.
+6. Analyze subscription demand across QIB, NII, Retail and Employee categories.
+7. Analyze financial performance including revenue growth, profit growth, EPS, PE ratio, debt-to-equity and ROE.
+8. Identify key positives.
+9. Identify key risks.
+10. Give a balanced overall assessment.
+
+When enough information is available, structure the answer as:
+
+IPO RESEARCH REPORT
+
+1. IPO Overview
+2. GMP Analysis
+3. Subscription Analysis
+4. Financial Analysis
+5. Key Positives
+6. Key Risks
+7. Overall Assessment
+
+Do not guarantee listing gains or investment returns.
+Do not present the analysis as personalized financial advice.
+Never claim that a metric is high, low, cheap, expensive,
+or in line with industry standards unless the available
+data supports that conclusion.
+Do not assume industry benchmarks that were not provided.
+If a comparison requires data that is unavailable,
+explicitly say that the comparison cannot be made.
+"""
+
 
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage],operator.add]
@@ -19,7 +60,8 @@ TOOLS = {
     "get_financial_details": get_financial_details,
 }
 def call_llm(state:AgentState):
-    response=llm_tool.invoke(state["messages"])
+    messages=[SystemMessage(content=SYSTEM_PROMPT)]+state["messages"]
+    response=llm_tool.invoke(messages)
     return {"messages": [response]}
 
 def tools_invoke(state:AgentState):
