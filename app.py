@@ -3,7 +3,11 @@ from agent import graph
 
 
 def main():
-
+    config={
+        "configurable":{
+            "thread_id":"user_1"
+        }
+    }
     while True:
 
         user_input = input("\nYou: ")
@@ -16,7 +20,10 @@ def main():
             "messages": [
                 HumanMessage(content=user_input)
             ]
-        })
+        },
+        config=config
+
+        )
 
         print("\nAssistant:")
         print(result["messages"][-1].content)

@@ -5,6 +5,7 @@ from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage,System
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, END
 from tools import get_financial_details, get_ipo_details,get_gmp,get_subscription_details
+from langgraph.checkpoint.memory import MemorySaver
 from dotenv import load_dotenv
 _=load_dotenv()
 
@@ -107,8 +108,11 @@ agent.add_edge(
     "tools_invoke",
     "call_llm"
 )
+memory = MemorySaver()
 
-graph=agent.compile()
+graph=agent.compile(
+    checkpointer=memory
+)
 
 
 # if __name__ == "__main__":
