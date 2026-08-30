@@ -63,3 +63,31 @@ Feature : Get the details of dummy data and also get the GMP of the company and 
 1. Added System Prompt to the agent to make it more robust and to make it more user friendly.
 2. Improved the agent's ability to handle complex queries and provide more accurate and relevant information.
 3. Added Memory Saver to the agent to remember the previous conversations and provide more context to the user.
+
+## 30:08:2026
+
+1.  Added routing to the agent to make it more robust and to make it more user friendly.
+2.  Added Intent routing to the agent to make more accurate.
+3.  Specialized tools query to the agent to make it simpler.
+
+```text
+                    classify_intent
+                           ↓
+          ┌────────────────┼────────────────┐
+          ↓                ↓                ↓
+    listing_gains      long_term       valuation
+          │                │                │
+          └────────────────┼────────────────┘
+                           ↓
+                       call_llm
+                           ↓
+                  specialized LLM
+                           ↓
+                     tool_calls?
+                      /       \
+                    YES        NO
+                     ↓          ↓
+                tools_invoke   END
+                     ↓
+                  call_llm
+```
