@@ -91,3 +91,26 @@ Feature : Get the details of dummy data and also get the GMP of the company and 
                      ↓
                   call_llm
 ```
+
+## 31:08:2026
+
+1. Added specialized tools to the agent to make it more robust and to make it more user friendly.
+
+```text
+
+                         classify_intent
+                               ↓
+                         route_intent
+                               ↓
+              ┌────────────────┼────────────────┐
+              ↓                ↓                ↓
+       listing data       long-term data    valuation data
+              ↓                ↓                ↓
+       listing analysis   long-term analysis  valuation analysis
+              └────────────────┼────────────────┘
+                               ↓
+                           call_llm
+                               ↓
+                              END
+
+```

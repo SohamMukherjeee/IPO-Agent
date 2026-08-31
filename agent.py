@@ -1,6 +1,7 @@
 
 import operator
 from typing import TypedDict,Annotated
+from pydantic import BaseModel, Field
 from langchain_core import messages
 from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage,SystemMessage
 from langchain_openai import ChatOpenAI
@@ -48,16 +49,34 @@ data supports that conclusion.
 Do not assume industry benchmarks that were not provided.
 If a comparison requires data that is unavailable,
 explicitly say that the comparison cannot be made.
+Do not calculate or interpret derived valuation metrics
+using external benchmarks unless the necessary benchmark
+data is explicitly available from the tools.
 """
 
 
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage],operator.add]
     intent: str
+    company: str
+    ipo_details: dict
+    gmp: int
+    subscription: dict
+    financials: dict
 
-llm_tool=ChatOpenAI(model="gpt-4",temperature=0).bind_tools([get_ipo_details, get_gmp, get_subscription_details,get_financial_details])
+class IntentResult(BaseModel):
+    intent: str = Field(
+        description="The user's IPO analysis intent"
+    )
 
-intent_llm=ChatOpenAI(model="gpt-4",temperature=0)
+    company: str = Field(
+        description="The IPO company mentioned by the user"
+    )
+
+    
+llm_tool=ChatOpenAI(model="gpt-5",temperature=0).bind_tools([get_ipo_details, get_gmp, get_subscription_details,get_financial_details])
+
+intent_llm=ChatOpenAI(model="gpt-5",temperature=0).with_structured_output(IntentResult)
 
 TOOLS = {
     "get_ipo_details": get_ipo_details,
@@ -66,128 +85,226 @@ TOOLS = {
     "get_financial_details": get_financial_details,
 }
 
-def classify_intent(state:AgentState):
-    prompt = """
-    Classify the user's IPO-related request into exactly one category.
+def classify_intent(state: AgentState):
 
-    Categories:
+    prompt = """
+    Classify the user's IPO-related request.
+
+    intent must be exactly one of:
 
     - listing_gains
     - long_term
     - valuation
     - general
 
-    Examples:
-
-    "Should I apply for listing gains?"
-    → listing_gains
-
-    "Is this IPO good for a 5 year investment?"
-    → long_term
-
-    "Is this IPO expensive?"
-    → valuation
-
-    "Tell me about this IPO"
-    → general
-
-    Return ONLY the category name.
+    Also identify the IPO company.
     """
+
     messages = [
         SystemMessage(content=prompt)
     ] + state["messages"]
 
     response = intent_llm.invoke(messages)
 
-    intent = response.content.strip().lower()
+    print("\n----------Classifier Response----------")
+    print(response)
+
+    print(f"----------Intent: {response.intent}----------")
+    print(f"----------Company: {response.company}----------")
 
     return {
-        "intent": intent
+        "intent": response.intent,
+        "company": response.company
     }
 
-# def classify_intent(state: AgentState):
+def get_listing_data(state: AgentState):
 
-#     prompt = """
-#     Classify the user's IPO-related request into exactly one category.
+    company = state["company"]
 
-#     Categories:
+    print("\n---------- Getting Listing Data ----------")
 
-#     - listing_gains
-#     - long_term
-#     - valuation
-#     - general
+    gmp = get_gmp.invoke({
+        "company": company
+    })
 
-#     Return ONLY the category name.
-#     """
+    subscription = get_subscription_details.invoke({
+        "company": company
+    })
 
-#     messages = [
-#         SystemMessage(content=prompt)
-#     ] + state["messages"]
+    print(f"GMP: {gmp}")
+    print(f"Subscription: {subscription}")
 
-#     response = intent_llm.invoke(messages)
+    return {
+        "gmp": gmp,
+        "subscription": subscription
+    }
+def get_long_term_data(state: AgentState):
 
-#     intent = response.content.strip().lower()
+    company = state["company"]
 
-#     print(f"\n----------Intent: {intent}----------")
+    print("\n---------- Getting Long Term Data ----------")
 
-#     return {
-#         "intent": intent
-#     }
+    ipo_details = get_ipo_details.invoke({
+        "company": company
+    })
 
+    financials = get_financial_details.invoke({
+        "company": company
+    })
 
-def call_llm(state:AgentState):
+    print(f"IPO Details: {ipo_details}")
+    print(f"Financials: {financials}")
+
+    return {
+        "ipo_details": ipo_details,
+        "financials": financials
+    }
+
+def get_valuation_data(state: AgentState):
+
+    company = state["company"]
+
+    print("\n---------- Getting Valuation Data ----------")
+
+    financials = get_financial_details.invoke({
+        "company": company
+    })
+
+    print(f"Financials: {financials}")
+
+    return {
+        "financials": financials
+    }
+
+def get_general_data(state: AgentState):
+
+    company = state["company"]
+
+    print("\n---------- Getting General Data ----------")
+
+    ipo_details = get_ipo_details.invoke({
+        "company": company
+    })
+
+    gmp = get_gmp.invoke({
+        "company": company
+    })
+
+    subscription = get_subscription_details.invoke({
+        "company": company
+    })
+
+    financials = get_financial_details.invoke({
+        "company": company
+    })
+
+    print(f"IPO Details: {ipo_details}")
+    print(f"GMP: {gmp}")
+    print(f"Subscription: {subscription}")
+    print(f"Financials: {financials}")
+
+    return {
+        "ipo_details": ipo_details,
+        "gmp": gmp,
+        "subscription": subscription,
+        "financials": financials
+    }
+
+def call_llm(state: AgentState):
+
     intent = state["intent"]
 
     if intent == "listing_gains":
+
+        prompt = """
+        Analyze the IPO specifically for listing gains.
+
+        Focus only on:
+        - GMP
+        - Subscription demand
+
+        GMP is an unofficial market indicator.
+        Do not treat GMP as a prediction or guarantee of listing gains.
+        Explain that actual listing performance can differ substantially.
+
+        Do not analyze long-term fundamentals.
+        Do not make guaranteed return claims.
+        Do not ask the user for additional IPO data.
+        Use the IPO data stored in the state.
+        """
+
         llm = listing_llm
 
     elif intent == "long_term":
+
+        prompt = """
+        Analyze this IPO specifically for long-term investment.
+
+        Focus on:
+        - Revenue growth
+        - Profit growth
+        - EPS
+        - ROE
+        - Debt-to-equity
+        - PE ratio
+        """
+
         llm = long_term_llm
 
     elif intent == "valuation":
+
+        prompt = """
+        Analyze this IPO specifically from a valuation perspective.
+
+        Focus on:
+        - PE ratio
+        - EPS
+        - Revenue growth
+        - Profit growth
+        """
+
         llm = valuation_llm
 
     else:
+
+        prompt = """
+        Provide a balanced general IPO analysis covering:
+        - IPO details
+        - GMP
+        - Subscription
+        - Financials
+        """
+
         llm = general_llm
 
-    response = llm.invoke(state["messages"])
+    messages = [
+        SystemMessage(content=prompt),
+        HumanMessage(
+            content=f"""
+            Company: {state["company"]}
+
+            IPO Details: {state.get("ipo_details")}
+            GMP: {state.get("gmp")}
+            Subscription: {state.get("subscription")}
+            Financials: {state.get("financials")}
+            """
+        )
+    ]
+
+    response = llm.invoke(messages)
 
     return {
         "messages": [response]
     }
 
 def make_llm(tools):
-    return ChatOpenAI(model="gpt-4", temperature=0).bind_tools(tools)
+    return ChatOpenAI(model="gpt-5", temperature=0).bind_tools(tools)
 
-listing_llm = make_llm([get_gmp, get_subscription_details])
-long_term_llm = make_llm([get_ipo_details, get_financial_details])
-valuation_llm = make_llm([get_financial_details])
-general_llm = make_llm([get_ipo_details, get_gmp, get_subscription_details, get_financial_details])
+listing_llm = make_llm([])
+long_term_llm = make_llm([])
+valuation_llm = make_llm([])
+general_llm = make_llm([])
 
-
-def tools_invoke(state:AgentState):
-    tool_calls=state["messages"][-1].tool_calls
-    results=[]
-    print("\n----------Tool calls----------")
-    print(tool_calls)
-    for tool_call in tool_calls:
-
-        tool = TOOLS[tool_call["name"]]
-        print(f"\n----------Calling tool: {tool}----------")
-        result = tool.invoke(
-            tool_call["args"]
-        )
-        print(f"----------Result: {result}----------")
-        results.append(
-            ToolMessage(
-                tool_call_id=tool_call["id"],
-                name=tool_call["name"],
-                content=str(result)
-            )
-        )
-    return {
-        "messages": results
-    }
 
 def route_intent(state:AgentState):
     intent=state["intent"]
@@ -296,18 +413,16 @@ def general_analysis(state: AgentState):
         ]
     }
 
-def should_continue(state: AgentState):
-    last_message = state["messages"][-1]
-    if last_message.tool_calls:
-        return "tools_invoke"
-    return END
 
 
 agent=StateGraph(AgentState)
 
 agent.add_node("call_llm",call_llm)
-agent.add_node("tools_invoke",tools_invoke)
 agent.add_node("classify_intent",classify_intent)
+agent.add_node("get_listing_data", get_listing_data)
+agent.add_node("get_long_term_data", get_long_term_data)
+agent.add_node("get_valuation_data", get_valuation_data)
+agent.add_node("get_general_data", get_general_data)
 agent.add_node("listing_gains_analysis",listing_gains_analysis)
 agent.add_node("long_term_analysis",long_term_analysis)
 agent.add_node("valuation_analysis",valuation_analysis)
@@ -319,31 +434,45 @@ agent.add_conditional_edges(
     "classify_intent",
     route_intent,
     {
-        "listing_gains": "listing_gains_analysis",
-        "long_term": "long_term_analysis",
-        "valuation": "valuation_analysis",
-        "general": "general_analysis"
+        "listing_gains": "get_listing_data",
+        "long_term": "get_long_term_data",
+        "valuation": "get_valuation_data",
+        "general": "get_general_data"
     }
 )
+
+agent.add_edge(
+    "get_listing_data",
+    "listing_gains_analysis"
+)
+
 agent.add_edge(
     "listing_gains_analysis",
     "call_llm"
+)
+agent.add_edge(
+    "get_long_term_data",
+    "long_term_analysis"
 )
 agent.add_edge(
     "long_term_analysis",
     "call_llm"
 )
 agent.add_edge(
+    "get_valuation_data",
+    "valuation_analysis"
+)
+
+agent.add_edge(
     "valuation_analysis",
     "call_llm"
 )
 agent.add_edge(
-    "general_analysis",
-    "call_llm"
+    "get_general_data",
+    "general_analysis"
 )
-agent.add_conditional_edges("call_llm",should_continue)
 agent.add_edge(
-    "tools_invoke",
+    "general_analysis",
     "call_llm"
 )
 memory = MemorySaver()
